@@ -1,0 +1,64 @@
+name: "AgentCtl Check"
+description: "Verify AI agent configs are in sync with the .ai/ source directory (drift detection for CI)."
+author: "lab42"
+
+branding:
+  icon: "shield"
+  color: "purple"
+
+inputs:
+  command:
+    description: "agentctl command to run: check, status, or audit."
+    required: false
+    default: "check"
+  version:
+    description: "agentctl version (npm dist-tag or version) to run via npx, e.g. latest, v1, 0.4.0."
+    required: false
+    default: "latest"
+  fail-on-advisory:
+    description: "For the audit command, fail on advisory-only (non-critical) differences."
+    required: false
+    default: "false"
+  working-directory:
+    description: "Directory to run agentctl in (where the .ai/ source lives)."
+    required: false
+    default: "."
+  node-version:
+    description: "Node.js version used to run agentctl."
+    required: false
+    default: "22"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Run agentctl
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        AGENTCTL_COMMAND: ${{ inputs.command }}
+        AGENTCTL_VERSION: ${{ inputs.version }}
+        AGENTCTL_FAIL_ON_ADVISORY: ${{ inputs.fail-on-advisory }}
+      run: |
+        set -euo pipefail
+
+        case "$AGENTCTL_COMMAND" in
+          check|status|audit) ;;
+          *)
+            echo "::error::Unsupported command '$AGENTCTL_COMMAND'. Supported: check, status, audit."
+            exit 2
+            ;;
+        esac
+
+        args=("$AGENTCTL_COMMAND")
+
+        if [ "$AGENTCTL_COMMAND" = "audit" ] && [ "$AGENTCTL_FAIL_ON_ADVISORY" = "true" ]; then
+          args+=("--fail-on-advisory")
+        fi
+
+        echo "Running: npx @lab42/agentctl@${AGENTCTL_VERSION} ${args[*]}"
+        npx --yes "@lab42/agentctl@${AGENTCTL_VERSION}" "${args[@]}"
